@@ -1,133 +1,225 @@
-# Kubernetes Practical Experiment
+# Kubernetes Resource Allocation, Scheduling & Load Balancing
 
-## Analyze Resource Allocation, Scheduling, and Load Balancing in a Three-Node Cluster
+## 1. Introduction
 
-## 1. Aim
+This experiment analyzes resource allocation, pod scheduling, and load balancing in an existing three-node Kubernetes cluster. It demonstrates how Kubernetes manages CPU and memory resources, distributes application pods across nodes, and uses Services to route traffic to application pods.
 
-To analyze resource allocation, pod scheduling, and load balancing in an existing three-node Kubernetes cluster by deploying applications, configuring CPU and memory requests and limits, observing pod distribution, and testing Service load balancing.
+The experiment uses an NGINX deployment to observe resource requests and limits, pod distribution, scaling, and Service-based load balancing.
 
-## 2. Requirements
+## 2. Aim
 
-- Existing three-node Kubernetes cluster
-- kubectl configured and connected to the cluster
-- Internet connectivity to download container images
-- PowerShell or terminal
+To analyze resource allocation, pod scheduling, and load balancing in a three-node Kubernetes cluster by deploying applications, configuring CPU and memory requests and limits, observing pod distribution, and testing Service load balancing.
 
-## 3. Technologies Used
+## 3. Objectives
+
+- Verify the status of all three Kubernetes nodes.
+- Monitor CPU and memory utilization of nodes and pods.
+- Deploy an NGINX application with CPU and memory requests and limits.
+- Observe how Kubernetes schedules pods across the cluster.
+- Scale the deployment from 6 to 12 replicas.
+- Create a NodePort Service for load balancing.
+- Verify Service endpoints and test application access.
+
+## 4. Technologies Used
 
 - Kubernetes
-- Docker
-- Kind
-- Nginx
-- YAML
 - kubectl
+- Docker
+- NGINX
+- YAML
+- PowerShell / Windows Terminal
 
-## 4. Project Structure
+## 5. Cluster Architecture
 
-```text
-Kubernetes-Resource-Allocation/
-│
-├── deployment.yaml
-├── service.yaml
-├── README.md
-│
-└── screenshots/
-    ├── 01-cluster-nodes.png
-    ├── 02-node-metrics.png
-    ├── 03-deployment-config.png
-    ├── 04-initial-deployment.png
-    ├── 05-scaled-deployment.png
-    ├── 06-pod-distribution.png
-    ├── 07a-control-plane-allocation.png
-    ├── 07b-worker-allocation.png
-    ├── 07c-worker2-allocation.png
-    ├── 08-pod-resource-details.png
-    ├── 09-load-balancing-test.png
-    └── 10-service-creation-verification.png
-```
+The experiment uses an existing three-node Kubernetes cluster consisting of one control-plane node and two worker nodes.
 
-## 5. Experiment Procedure
+The Kubernetes scheduler places application pods across available nodes based on resource requests, node conditions, and scheduling constraints.
 
-### Step 1: Verify Kubernetes Cluster
+## 6. Experimental Procedure
+
+### Step 1: Verify the Kubernetes Cluster
+
+Execute:
 
 ```bash
 kubectl get nodes -o wide
 ```
 
-Verified the availability and status of the three nodes in the Kubernetes cluster.
+This command displays all available nodes and their status.
+
+**Observation:** Verify that all three nodes are in the `Ready` state and note their names.
+
+![Cluster Nodes](Kubernetes-Resource-Allocation/screenshots/01-cluster-nodes.png)
 
 ### Step 2: Analyze Available Resources
+
+Execute:
 
 ```bash
 kubectl top nodes
 ```
 
-Observed CPU and memory utilization across the cluster nodes.
+This command displays CPU and memory utilization for each node.
 
-### Step 3: Create Deployment
+If metrics are unavailable, check whether Metrics Server is installed:
 
-Created `deployment.yaml` with the following configuration:
+```bash
+kubectl get deployment metrics-server -n kube-system
+```
 
-| Parameter | Value |
-|---|---|
-| Deployment name | resource-demo |
-| Container image | nginx |
-| Initial replicas | 6 |
-| CPU request | 100m |
-| CPU limit | 200m |
-| Memory request | 64Mi |
-| Memory limit | 128Mi |
+![Node Metrics](Kubernetes-Resource-Allocation/screenshots/02-node-metrics.png)
+
+### Step 3: Create a Deployment
+
+Create a file named `deployment.yaml` with the following configuration:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resource-demo
+spec:
+  replicas: 6
+  selector:
+    matchLabels:
+      app: resource-demo
+  template:
+    metadata:
+      labels:
+        app: resource-demo
+    spec:
+      containers:
+      - name: nginx
+        image: nginx
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "64Mi"
+          limits:
+            cpu: "200m"
+            memory: "128Mi"
+```
+
+Apply the configuration:
 
 ```bash
 kubectl apply -f deployment.yaml
 ```
 
+This creates a Deployment with six NGINX replicas.
+
+- CPU request: 100m (0.1 CPU core).
+- Memory request: 64 MiB.
+- CPU limit: 200m.
+- Memory limit: 128 MiB.
+
+The scheduler uses resource requests when deciding where to place pods.
+
+![Deployment Configuration](Kubernetes-Resource-Allocation/screenshots/03-deployment-config.png)
+
 ### Step 4: Analyze Pod Scheduling
+
+Execute:
 
 ```bash
 kubectl get pods -o wide
 kubectl get events --sort-by=.metadata.creationTimestamp
 ```
 
-Observed pod placement and scheduling events across the three nodes.
+Observe the `NODE` column to identify where each pod is running.
+
+The six pods are scheduled across the available cluster nodes according to available resources, node conditions, and scheduling constraints.
+
+![Initial Deployment](Kubernetes-Resource-Allocation/screenshots/04-initial-deployment.png)
 
 ### Step 5: Analyze Resource Allocation
+
+Execute:
 
 ```bash
 kubectl describe nodes
 kubectl top pods
 ```
 
-Examined allocated CPU and memory resources and current pod utilization.
+These commands help analyze:
 
-### Step 6: Scale Deployment
+- CPU and memory capacity of each node.
+- Allocated resource requests on each node.
+- Current CPU and memory consumption of application pods.
 
-Increased the number of replicas from six to twelve.
+#### Pod Distribution
+
+![Pod Distribution](Kubernetes-Resource-Allocation/screenshots/06-pod-distribution.png)
+
+#### Control Plane Resource Allocation
+
+![Control Plane Allocation](Kubernetes-Resource-Allocation/screenshots/07a-control-plane-allocation.png)
+
+#### Worker Node 1 Resource Allocation
+
+![Worker Node 1 Allocation](Kubernetes-Resource-Allocation/screenshots/07b-worker-allocation.png)
+
+#### Worker Node 2 Resource Allocation
+
+![Worker Node 2 Allocation](Kubernetes-Resource-Allocation/screenshots/07c-worker2-allocation.png)
+
+#### Pod Resource Details
+
+![Pod Resource Details](Kubernetes-Resource-Allocation/screenshots/08-pod-resource-details.png)
+
+### Step 6: Scale the Deployment to 12 Replicas
+
+Execute:
 
 ```bash
 kubectl scale deployment resource-demo --replicas=12
 kubectl get pods -o wide
 ```
 
-Observed the updated pod distribution across the cluster.
+This increases the number of NGINX replicas from six to twelve.
 
-### Step 7: Create Kubernetes Service
+Observe how Kubernetes schedules the additional pods according to available resources and scheduling constraints.
 
-Created `service.yaml` with the following configuration:
+![Scaled Deployment](Kubernetes-Resource-Allocation/screenshots/05-scaled-deployment.png)
 
-| Parameter | Value |
-|---|---|
-| Service name | nginx-service |
-| Service type | NodePort |
-| Service port | 80 |
-| Target port | 80 |
-| NodePort | 30080 |
+### Step 7: Create a Kubernetes Service for Load Balancing
+
+Create a file named `service.yaml` with the following configuration:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+spec:
+  type: NodePort
+  selector:
+    app: resource-demo
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30080
+```
+
+Apply the configuration:
 
 ```bash
 kubectl apply -f service.yaml
 ```
 
+This creates a NodePort Service that selects pods with the label `app: resource-demo`.
+
+- Service port: 80
+- Target port: 80
+- NodePort: 30080
+
+The Service forwards connections to eligible backend pod endpoints. Kubernetes Service load balancing distributes connections across available endpoints; it does not guarantee equal request counts per pod.
+
+![Kubernetes Service Creation and Verification](Kubernetes-Resource-Allocation/screenshots/Kubernetes%20Service%20Creation%20and%20Verification.png)
+
 ### Step 8: Verify Load-Balancing Endpoints
+
+Execute:
 
 ```bash
 kubectl get services
@@ -135,140 +227,110 @@ kubectl get endpoints nginx-service
 kubectl get endpointslices
 ```
 
-These commands are used to inspect the Service and its registered backend endpoints.
+These commands display the Service details and the pod IP addresses registered as backend endpoints.
 
 ### Step 9: Test the Application
+
+Open a browser and enter:
 
 ```text
 http://NODE-IP:30080
 ```
 
-Accessed the Nginx application using a reachable node IP address and the configured NodePort.
+Replace `NODE-IP` with an IP address of a cluster node reachable from your computer.
+
+A successful NGINX page response confirms that the application can be accessed through the NodePort Service.
+
+![Load Balancing Test](Kubernetes-Resource-Allocation/screenshots/09-load-balancing-test.png)
 
 ### Step 10: Observe Resource Utilization Again
+
+Execute:
 
 ```bash
 kubectl top nodes
 kubectl top pods
 ```
 
-Compared resource utilization before and after scaling the deployment.
+Observe CPU and memory utilization after increasing the number of replicas.
+
+Compare resource consumption before and after scaling and identify which nodes host the workloads.
 
 ### Step 11: Clean Up Resources
+
+Execute:
 
 ```bash
 kubectl delete service nginx-service
 kubectl delete deployment resource-demo
 ```
 
-Removed the resources created for the experiment while retaining the existing Kubernetes cluster.
+This removes the Service, Deployment, and associated pods created for the experiment. The existing three-node Kubernetes cluster remains intact.
 
-## 6. Configuration Details
+## 7. Observation Table
 
-### Deployment Configuration
-
-| Configuration | Value |
+| Experiment | Observation |
 |---|---|
-| Deployment | resource-demo |
-| Image | nginx |
-| Initial replicas | 6 |
-| Scaled replicas | 12 |
-| CPU request | 100m |
-| CPU limit | 200m |
-| Memory request | 64Mi |
-| Memory limit | 128Mi |
+| Cluster verification | Status of all three nodes |
+| Initial resource utilization | CPU and memory usage of each node |
+| Six replicas | Number of pods scheduled on each node |
+| Twelve replicas | Updated pod distribution across nodes |
+| Resource allocation | CPU and memory requests and limits |
+| Load balancing | Service backend endpoints and application response |
+| Final utilization | CPU and memory usage after scaling |
 
-### Service Configuration
+*Fill in the actual observations from your experiment results.*
 
-| Configuration | Value |
-|---|---|
-| Service | nginx-service |
-| Type | NodePort |
-| Port | 80 |
-| Target port | 80 |
-| NodePort | 30080 |
+## 8. Expected Learning Outcomes
 
-## 7. Experiment Screenshots and Outputs
-
-The following screenshots document the experiment stages and their corresponding outputs.
-
-### 7.1 Three-Node Cluster Verification
-
-![Three Node Cluster](screenshots/01-cluster-nodes.png)
-
-### 7.2 Node Resource Utilization
-
-![Node Metrics](screenshots/02-node-metrics.png)
-
-### 7.3 Deployment Configuration
-
-![Deployment Configuration](screenshots/03-deployment-config.png)
-
-### 7.4 Initial Deployment with Six Replicas
-
-![Initial Deployment](screenshots/04-initial-deployment.png)
-
-### 7.5 Scaled Deployment with Twelve Replicas
-
-![Scaled Deployment](screenshots/05-scaled-deployment.png)
-
-### 7.6 Pod Distribution Across Nodes
-
-![Pod Distribution](screenshots/06-pod-distribution.png)
-
-### 7.7 Resource Allocation on Control Plane
-
-![Control Plane Allocation](screenshots/07a-control-plane-allocation.png)
-
-### 7.8 Resource Allocation on Worker Node
-
-![Worker Allocation](screenshots/07b-worker-allocation.png)
-
-### 7.9 Resource Allocation on Second Worker Node
-
-![Second Worker Allocation](screenshots/07c-worker2-allocation.png)
-
-### 7.10 Pod Resource Details
-
-![Pod Resource Details](screenshots/08-pod-resource-details.png)
-
-### 7.11 Load-Balancing Test
-
-![Load Balancing Test](screenshots/09-load-balancing-test.png)
-
-### 7.12 Service Creation and Verification
-
-![Service Creation Verification](screenshots/10-service-creation-verification.png)
-
-## 8. Observations
-
-1. Verified the availability of the three-node Kubernetes cluster.
-2. Observed CPU and memory utilization of the nodes.
-3. Created an Nginx Deployment with six replicas.
-4. Examined pod scheduling and distribution across nodes.
-5. Inspected CPU and memory resource allocation.
-6. Scaled the Deployment from six to twelve replicas.
-7. Created and verified the NodePort Service.
-8. Examined the available load-balancing test output.
-
-Actual experiment outputs are documented in the screenshots above.
-
-## 9. Expected Learning Outcomes
-
-- Understand Kubernetes CPU and memory resource allocation.
+- Understand how Kubernetes allocates CPU and memory resources.
 - Understand resource requests and limits.
 - Observe how the Kubernetes scheduler assigns pods to nodes.
 - Analyze how scaling affects pod distribution.
 - Understand how Kubernetes Services distribute connections across backend pods.
 - Monitor node and pod resource utilization.
 
-## 10. Result
+## 9. Result
 
-Resource allocation, pod scheduling, deployment scaling, and Service-based load balancing were studied using an existing three-node Kubernetes cluster.
+Resource allocation, pod scheduling, and Service-based load balancing were analyzed using the existing three-node Kubernetes cluster.
 
-The experiment demonstrated how Kubernetes manages application workloads and exposes applications through Services.
+## 10. Suggested Practical Extension
 
-## 11. Conclusion
+Increase the CPU request in the Deployment and observe what happens when the cluster does not have enough allocatable CPU to schedule a pod.
 
-This experiment provided practical understanding of Kubernetes resource management, pod scheduling, deployment scaling, and Service-based load balancing in a three-node cluster.
+Use:
 
+```bash
+kubectl get pods -o wide
+kubectl describe pod POD-NAME
+```
+
+Inspect a Pending pod and its scheduling events to understand resource-based scheduling constraints.
+
+## 11. Repository Structure
+
+```text
+CC4-exp/
+│
+├── README.md
+│
+└── Kubernetes-Resource-Allocation/
+    │
+    ├── README.md
+    ├── deployment.yaml
+    ├── service.yaml
+    │
+    └── screenshots/
+        ├── 01-cluster-nodes.png
+        ├── 02-node-metrics.png
+        ├── 03-deployment-config.png
+        ├── 04-initial-deployment.png
+        ├── 05-scaled-deployment.png
+        ├── 06-pod-distribution.png
+        ├── 07a-control-plane-allocation.png
+        ├── 07b-worker-allocation.png
+        ├── 07c-worker2-allocation.png
+        ├── 08-pod-resource-details.png
+        ├── 09-load-balancing-test.png
+        └── Kubernetes Service Creation and Verification.png
+```
